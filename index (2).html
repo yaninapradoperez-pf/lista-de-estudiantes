@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Estudiantes y Asistencia QR</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .calendar-day.present { background-color: #10B981; color: white; }
+        .calendar-day.absent { background-color: #EF4444; color: white; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans min-h-screen">
+
+    <nav class="bg-blue-600 text-white p-4 shadow-md flex justify-between items-center">
+        <h1 class="text-xl font-bold"><i class="fa-solid fa-graduation-cap mr-2"></i>EduManager QR</h1>
+        <button onclick="exportarBackup()" class="bg-green-500 hover:bg-green-600 px-4 py-2 rounded text-sm font-semibold transition">
+            <i class="fa-solid fa-download mr-1"></i> Exportar Backup (.js)
+        </button>
+    </nav>
+
+    <div class="container mx-auto p-4 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold text-gray-700">Listado de Estudiantes</h2>
+                <button onclick="modalEstudiante()" class="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1.5 rounded text-sm font-medium">
+                    <i class="fa-solid fa-plus mr-1"></i> Nuevo Estudiante
+                </button>
+            </div>
+            <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-gray-200 text-gray-700 uppercase text-xs">
+                            <th class="p-3">ID</th>
+                            <th class="p-3">Nombre</th>
+                            <th class="p-3">Correo</th>
+                            <th class="p-3">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabla-estudiantes" class="text-sm text-gray-600">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="space-y-6">
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h2 class="text-lg font-bold text-gray-700 mb-3"><i class="fa-solid fa-qrcode mr-2"></i>Escanear Asistencia QR</h2>
+                <div id="reader" class="w-full bg-gray-50 border border-dashed border-gray-300 rounded" style="min-height: 250px;"></div>
+                <div class="mt-3 flex gap-2">
+                    <button onclick="iniciarEscaneo()" class="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white py-2 rounded text-sm font-medium">
+                        <i class="fa-solid fa-camera mr-1"></i> Iniciar Cámara
+                    </button>
+                    <button onclick="detenerEscaneo()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded text-sm font-medium">
+                        <i class="fa-solid fa-stop"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-lg shadow">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="text-lg font-bold text-gray-700"><i class="fa-solid fa-calendar-days mr-2"></i>Asistencias</h2>
+                    <button onclick="modalManualAsistencia()" class="text-xs bg-gray-200 hover:bg-gray-300 px-2 py-1 rounded font-medium">
+                        Registro Manual
+                    </button>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="block text-xs text-gray-500 font-bold mb-1">Seleccionar Fecha de Consulta:</label>
+                    <input type="date" id="fecha-consulta" onchange="renderCalendario()" class="w-full p-2 border rounded text-sm">
+                </div>
+
+                <div class="border p-3 rounded bg-gray-50">
+                    <p class="text-xs font-bold text-gray-600 mb-2">Resumen del día seleccionado:</p>
+                    <div class="text-sm space-y-1">
+                        <div>Presentes: <span id="count-presentes" class="font-bold text-green-600">0</span></div>
+                        <div>Ausentes: <span id="count-ausentes" class="font-bold text-red-600">0</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- DATA INICIAL (20 REGISTROS) ---
+        const estudiantesIniciales = [
+            { id: "EST001", nombre: "Juan Pérez", correo: "juan.perez@mail.com" },
+            { id: "EST002", nombre: "María Gómez", correo: "maria.gomez@mail.com" },
+            { id: "EST003", nombre: "Carlos López", correo: "carlos.lopez@mail.com" },
+            { id: "EST004", nombre: "Ana Rodríguez", correo: "ana.rod@mail.com" },
+            { id: "EST005", nombre: "Luis Martínez", correo: "luis.mar@mail.com" },
+            { id: "EST006", nombre: "Laura García", correo: "laura.gar@mail.com" },
+            { id: "EST007", nombre: "Pedro Sánchez", correo: "pedro.sanz@mail.com" },
+            { id: "EST008", nombre: "Elena Fernández", correo: "elena.fer@mail.com" },
+            { id: "EST009", nombre: "Miguel Torres", correo: "miguel.tor@mail.com" },
+            { id: "EST010", nombre: "Sofía Ramírez", correo: "sofia.ram@mail.com" },
+            { id: "EST011", nombre: "Diego Ruiz", correo: "diego.ruiz@mail.com" },
+            { id: "EST012", nombre: "Lucía Morales", correo: "lucia.mor@mail.com" },
+            { id: "EST013", nombre: "Javier Herrera", correo: "javier.her@mail.com" },
+            { id: "EST014", nombre: "Daniela Castro", correo: "daniela.cas@mail.com" },
+            { id: "EST015", nombre: "Manuel Ortiz", correo: "manuel.ort@mail.com" },
+            { id: "EST016", nombre: "Paula Silva", correo: "paula.sil@mail.com" },
+            { id: "EST017", nombre: "Alejandro Peña", correo: "ale.pena@mail.com" },
+            { id: "EST018", nombre: "Beatriz Díaz", correo: "beatriz.diaz@mail.com" },
+            { id: "EST019", nombre: "Roberto Núñez", correo: "roberto.nun@mail.com" },
+            { id: "EST020", nombre: "Gabriela Vargas", correo: "gaby.vargas@mail.com" }
+        ];
+
+        // Inicializar LocalStorage si está vacío
+        if (!localStorage.getItem('estudiantes')) {
+            localStorage.setItem('estudiantes', JSON.stringify(estudiantesIniciales));
+        }
+        if (!localStorage.getItem('asistencias')) {
+            localStorage.setItem('asistencias', JSON.stringify({}));
+        }
+
+        let estudiantes = JSON.parse(localStorage.getItem('estudiantes'));
+        let asistencias = JSON.parse(localStorage.getItem('asistencias')); // Estructura: { "YYYY-MM-DD": { "EST001": true, "EST002": false } }
+        let html5QrcodeScanner = null;
+
+        // Establecer fecha de hoy por defecto en el input
+        document.getElementById('fecha-consulta').value = new Date().toISOString().split('T')[0];
+
+        // --- CRUD ESTUDIANTES ---
+        function guardarDatos() {
+            localStorage.setItem('estudiantes', JSON.stringify(estudiantes));
+            localStorage.setItem('asistencias', JSON.stringify(asistencias));
+            renderEstudiantes();
+            renderCalendario();
+        }
+
+        function renderEstudiantes() {
+            const tbody = document.getElementById('tabla-estudiantes');
+            tbody.innerHTML = '';
+            estudiantes.forEach(est => {
+                tbody.innerHTML += `
+                    <tr class="border-b hover:bg-gray-50">
+                        <td class="p-3 font-semibold">${est.id}</td>
+                        <td class="p-3">${est.nombre}</td>
+                        <td class="p-3">${est.correo}</td>
+                        <td class="p-3 flex gap-2">
+                            <button onclick="modalEstudiante('${est.id}')" class="text-blue-500 hover:text-blue-700 text-lg"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button onclick="eliminarEstudiante('${est.id}')" class="text-red-500 hover:text-red-700 text-lg"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function modalEstudiante(id = null) {
+            const est = estudiantes.find(e => e.id === id);
+            const titulo = est ? 'Editar Estudiante' : 'Nuevo Estudiante';
+            
+            const { value: formValues } = await Swal.fire({
+                title: titulo,
+                html: `
+                    <input id="swal-id" class="swal2-input" placeholder="ID (Ej: EST021)" value="${est ? est.id : ''}" ${est ? 'disabled' : ''}>
+                    <input id="swal-nombre" class="swal2-input" placeholder="Nombre Completo" value="${est ? est.nombre : ''}">
+                    <input id="swal-correo" class="swal2-input" placeholder="Correo Electrónico" value="${est ? est.correo : ''}">
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                confirmButtonText: 'Guardar',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    const inputId = document.getElementById('swal-id').value.trim().toUpperCase();
+                    const nombre = document.getElementById('swal-nombre').value.trim();
+                    const correo = document.getElementById('swal-correo').value.trim();
+                    
+                    if (!inputId || !nombre || !correo) {
+                        Swal.showValidationMessage('Todos los campos son obligatorios');
+                        return false;
+                    }
+                    if (!est && estudiantes.some(e => e.id === inputId)) {
+                        Swal.showValidationMessage('El ID ya existe');
+                        return false;
+                    }
+                    return { id: inputId, nombre, correo };
+                }
+            });
+
+            if (formValues) {
+                if (est) {
+                    // Editar
+                    est.nombre = formValues.nombre;
+                    est.correo = formValues.correo;
+                } else {
+                    // Agregar nuevo
+                    estudiantes.push(formValues);
+                }
+                guardarDatos();
+                Swal.fire('Éxito', 'Información guardada correctamente', 'success');
+            }
+        }
+
+        function eliminarEstudiante(id) {
+            Swal.fire({
+                title: '¿Estás seguro?',
+                text: `Vas a eliminar al estudiante con ID: ${id}`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#EF4444',
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    estudiantes = estudiantes.filter(e => e.id !== id);
+                    guardarDatos();
+                    Swal.fire('Eliminado', 'El estudiante ha sido borrado.', 'success');
+                }
+            });
+        }
+
+        // --- GESTIÓN DE ASISTENCIAS ---
+        function renderCalendario() {
+            const fecha = document.getElementById('fecha-consulta').value;
+            if (!fecha) return;
+
+            const registroDia = asistencias[fecha] || {};
+            let presentes = 0;
+            let ausentes = 0;
+
+            estudiantes.forEach(est => {
+                if (registroDia[est.id] === true) presentes++;
+                else ausentes++;
+            });
+
+            document.getElementById('count-presentes').innerText = presentes;
+            document.getElementById('count-ausentes').innerText = estudiantes.length - presentes;
+        }
+
+        function registrarAsistenciaPorID(id) {
+            const fecha = new Date().toISOString().split('T')[0];
+            const estudiante = estudiantes.find(e => e.id === id);
+
+            if (!estudiante) {
+                Swal.fire('Error', `El ID ${id} no pertenece a ningún estudiante registrado.`, 'error');
+                return;
+            }
+
+            if (!asistencias[fecha]) asistencias[fecha] = {};
+            
+            if (asistencias[fecha][id] === true) {
+                Swal.fire('Aviso', `${estudiante.nombre} ya tiene registro de asistencia hoy.`, 'info');
+            } else {
+                asistencias[fecha][id] = true;
+                guardarDatos();
+                Swal.fire('Asistencia Registrada', `${estudiante.nombre} ha sido marcado Presente.`, 'success');
+            }
+        }
+
+        async function modalManualAsistencia() {
+            const fecha = document.getElementById('fecha-consulta').value;
+            if (!fecha) return;
+
+            if (!asistencias[fecha]) asistencias[fecha] = {};
+
+            // Generar HTML de la lista con checkboxes interactivos
+            let listaHTML = `<div class="text-left max-h-60 overflow-y-auto">`;
+            estudiantes.forEach(est => {
+                const checked = asistencias[fecha][est.id] ? 'checked' : '';
+                listaHTML += `
+                    <div class="flex items-center mb-2">
+                        <input type="checkbox" id="chk-${est.id}" ${checked} class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                        <label for="chk-${est.id}" class="ml-2 text-sm font-medium text-gray-700">${est.id} - ${est.nombre}</label>
+                    </div>
+                `;
+            });
+            listaHTML += `</div>`;
+
+            await Swal.fire({
+                title: `Asistencia: ${fecha}`,
+                html: listaHTML,
+                showCancelButton: true,
+                confirmButtonText: 'Guardar Cambios',
+                cancelButtonText: 'Cancelar',
+                preConfirm: () => {
+                    estudiantes.forEach(est => {
+                        const isChecked = document.getElementById(`chk-${est.id}`).checked;
+                        asistencias[fecha][est.id] = isChecked;
+                    });
+                }
+            });
+
+            guardarDatos();
+            Swal.fire('Actualizado', 'Registro de asistencia guardado.', 'success');
+        }
+
+        // --- LECTOR QR (CÁMARA INTEGRADA) ---
+        function iniciarEscaneo() {
+            detenerEscaneo(); // Limpiar instancias previas
+
+            html5QrcodeScanner = new Html5Qrcode("reader");
+            const config = { fps: 10, qrbox: { width: 200, height: 200 } };
+
+            // Forzar el uso de la cámara trasera en móviles ('environment')
+            html5QrcodeScanner.start(
+                { facingMode: "environment" }, 
+                config,
+                (decodedText) => {
+                    // Al leer con éxito el QR:
+                    registrarAsistenciaPorID(decodedText.trim().toUpperCase());
+                    detenerEscaneo(); 
+                },
+                (errorMessage) => {
+                    // Error de escaneo continuo (ignorar para evitar spam de logs)
+                }
+            ).catch(err => {
+                Swal.fire('Error de Cámara', 'No se pudo acceder a la cámara trasera: ' + err, 'error');
+            });
+        }
+
+        function detenerEscaneo() {
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.stop().then(() => {
+                    document.getElementById("reader").innerHTML = "";
+                }).catch(err => console.log("Error deteniendo scanner: ", err));
+                html5QrcodeScanner = null;
+            }
+        }
+
+        // --- BACKUP DATA (.js) ---
+        function exportarBackup() {
+            const dataBackup = {
+                estudiantes: estudiantes,
+                asistencias: asistencias,
+                exportadoEn: new Date().toISOString()
+            };
+
+            // Formatear como contenido de archivo JS ejecutable o asignable
+            const contenidoArchivo = `// Backup del Sistema de Control de Asistencias\nconst BACKUP_DATA = ${JSON.stringify(dataBackup, null, 4)};`;
+            
+            const blob = new Blob([contenidoArchivo], { type: "application/javascript;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            
+            link.setAttribute("href", url);
+            link.setAttribute("download", `backup_asistencia_${new Date().toISOString().split('T')[0]}.js`);
+            link.style.visibility = 'hidden';
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --- INICIALIZACIÓN ---
+        renderEstudiantes();
+        renderCalendario();
+    </script>
+</body>
+</html>
